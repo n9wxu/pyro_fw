@@ -168,14 +168,18 @@ def flash_picotool(images):
     print("\nFlashing via picotool...")
     out, rc = run([picotool, "reboot", "-u", "-f", "--vid", "0x2E8A", "--pid", "0x4002"])
     if rc != 0:
-        input("  picotool could not reach the board — hold BOOTSEL, plug in USB, then press Enter...")
+        print(f"  {out.strip()}")
+        input("  picotool could not force BOOTSEL. Hold BOOTSEL while plugging in USB, or, on a board\n"
+              "  without the button (MK1A), see \"A board without a BOOTSEL button\" in support/README.md.\n"
+              "  Press Enter once the board is in BOOTSEL...")
     else:
         time.sleep(2)
     for what in ("bootloader", "app"):
         print(f"  Loading the {what}...")
-        out, rc = run([picotool, "load", images[what]])
+        out, rc = run([picotool, "load", "-v", images[what]], timeout=120)
         if rc != 0:
             print(f"  Error: {out}")
+            print("  The board stays in BOOTSEL: keep it powered and run this again.")
             if platform.system() == "Windows":
                 print("  On Windows picotool needs the WinUSB driver: see \"Windows\" in support/README.md")
             return False
