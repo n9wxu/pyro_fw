@@ -318,8 +318,11 @@ are outside it.
 ```
 
 Loads the bootloader and the first `pyro_fw_mk1*.uf2` in `build_dir` (default
-`build`). A board already in BOOTSEL is loaded as it is; one running firmware
-with the vendor reset interface is forced into BOOTSEL first. It reboots the
+`build`). A running board that reports another board than the image's
+(`board_id` on `/api/status`) is refused. A board already in BOOTSEL is
+loaded as it is; one running firmware with the vendor reset interface is
+forced into BOOTSEL first. One board at a time: with several running,
+picotool cannot tell which to force. It reboots the
 board and waits up to 15 s for a board link that was not up before the reboot
 to answer a ping.
 
@@ -337,6 +340,9 @@ refuses to arm or fire and declines to commit, so the bootloader puts the
 previous one back (DD-081).
 
 ### Via BOOTSEL (first time only)
+
+On a board with a BOOTSEL button; MK1A has none (see
+[A board without a BOOTSEL button](#a-board-without-a-bootsel-button)).
 
 1. Hold BOOTSEL, plug in USB
 2. Copy `build/_deps/pico_fota_bootloader-build/pico_fota_bootloader.uf2`
@@ -391,6 +397,48 @@ List All Devices):
 
 Leave interfaces 0 and 1 of the running board alone: they are the network
 adapter.
+
+### A board without a BOOTSEL button
+
+MK1A has no BOOTSEL button. It reaches BOOTSEL four ways:
+
+1. picotool through the running firmware's reset interface:
+   `picotool reboot -u -f --vid 0x2E8A --pid 0x4002`. Every pyro_fw image
+   carries it, another board's image included.
+2. The bootloader starts BOOTSEL itself when the application slot is empty.
+3. The RP2040's boot ROM starts BOOTSEL when the flash holds no boot code.
+4. The flash's chip select (QSPI_SS: U2 pin 1, or the nBOOTSEL end of R15)
+   held to ground while power comes up, as a button would. This is bench
+   work with a probe. SWCLK and SWDIO are the other way in; MK1A brings
+   neither out to a connector.
+
+So on MK1A:
+
+- **The application goes by OTA.** The bootloader swaps the new image in at
+  the next start and swaps the old one back unless the new one commits, so
+  an image that dies before USB comes up is undone by a power cycle. An
+  image loaded by picotool has no way back but 1 to 4.
+- **Power stays on for 3 minutes after an OTA.** The swap copies the image a
+  sector at a time, up to about 2 minutes on MK1A; power lost in it leaves
+  neither image whole. USB powers MK1A (VBUS through D2 to its regulator),
+  as does VSW.
+- **picotool loads only an image known to start**: a release's, or a build
+  already running on another board. `flash_picotool.sh` and `install.py`
+  load with verification and reboot only after both images verify; a failed
+  load leaves the board in BOOTSEL to be loaded again. Keep it powered.
+
+When the board does not come back:
+
+| Seen | Do |
+|---|---|
+| `Pyro MK1A` (2E8A:4002) on USB, no network | force BOOTSEL (1) and load both images |
+| on USB for seconds at each start | run the forced reboot in a loop until it catches; with several boards name this one with `--bus` and `--address`, read just before each try (macOS `ioreg -p IOUSB -l -w0`, bus = locationID >> 24; Linux `lsusb -d 2e8a:4002`) |
+| `picotool reboot -u -f` does not return | stop it after 20 s and run `picotool info`: a board in BOOTSEL takes the loads |
+| `picotool reboot` from BOOTSEL left it in BOOTSEL | load both images again and reboot again |
+| nothing on USB after an OTA | wait 3 minutes, then remove all power once: an image that never committed is swapped back |
+| nothing on USB after a picotool load | 4, by hand |
+| an application loaded by picotool reports another version | an OTA that never committed left a rollback pending, and the bootloader ran it: load the application again |
+| Windows, picotool finds no board | the reset interface needs WinUSB first (see [Windows](#windows)); in BOOTSEL the RPI-RP2 drive takes the `.uf2` files by copy with no driver |
 
 ## Web Files
 

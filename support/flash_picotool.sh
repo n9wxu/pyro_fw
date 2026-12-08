@@ -22,10 +22,30 @@ if [ -z "$APP" ]; then
     echo "              (mk1a, mk1b, mk1b_8mb, mk1c or mk1c_sd)"
     exit 1
 fi
+BOARD=$(basename "$APP" .uf2)
+BOARD=${BOARD#pyro_fw_}
 echo "Application: $(basename "$APP")"
 
 for f in "$BL" "$APP"; do
     [ -f "$f" ] || { echo "Error: $f not found"; exit 1; }
+done
+
+# ip and ifconfig print "inet 192.168.N.2"; Windows' ipconfig prints
+# "IPv4 Address. . . : 192.168.N.2" with CRLF line ends.
+boards() {
+    { ip -4 -o addr 2>/dev/null || ifconfig 2>/dev/null || ipconfig 2>/dev/null; } | tr -d '\r' |
+        sed -n -E 's/.*(inet |IPv4[^:]*: *)192\.168\.([0-9]+)\.2([^0-9].*)?$/192.168.\2.1/p' | sort -u
+}
+
+# Every board is an RP2040, so another board's image loads and runs with the
+# wrong pin map: a running board must report the build's board.
+for ip in $(boards); do
+    got=$(curl -s --max-time 3 "http://$ip/api/status" |
+        sed -n -E 's/.*"board_id" *: *"([^"]*)".*/\1/p')
+    if [ -n "$got" ] && [ "$got" != "$BOARD" ]; then
+        echo "Refused: the board at $ip is $got, this build is $BOARD."
+        exit 1
+    fi
 done
 
 # Already in BOOTSEL (RPI-RP2 mounted)? Then skip the forced reboot, which
@@ -38,20 +58,20 @@ else
     sleep 2
 fi
 
+# A failed load leaves the board in BOOTSEL, the one state a board without a
+# BOOTSEL button can be loaded from again: it is not rebooted.
+stay() {
+    echo "Error: $1 did not load. The board stays in BOOTSEL; keep it powered and run this again."
+    exit 1
+}
 echo "Loading bootloader..."
-"$PICOTOOL" load "$BL" || exit 1
+"$PICOTOOL" load -v "$BL" || stay bootloader
 
 echo "Loading application..."
-"$PICOTOOL" load "$APP" || exit 1
+"$PICOTOOL" load -v "$APP" || stay application
 
 # A board's address follows its flash chip (DD-099), so the one to wait for
 # is whichever link was not up while this board sat in BOOTSEL.
-# ip and ifconfig print "inet 192.168.N.2"; Windows' ipconfig prints
-# "IPv4 Address. . . : 192.168.N.2" with CRLF line ends.
-boards() {
-    { ip -4 -o addr 2>/dev/null || ifconfig 2>/dev/null || ipconfig 2>/dev/null; } | tr -d '\r' |
-        sed -n -E 's/.*(inet |IPv4[^:]*: *)192\.168\.([0-9]+)\.2([^0-9].*)?$/192.168.\2.1/p' | sort -u
-}
 BEFORE=$(boards)
 
 echo "Rebooting to application..."
