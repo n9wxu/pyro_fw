@@ -28,6 +28,9 @@ Code extension installs it. Windows needs a driver for picotool: see
 | `api_check.py` | Bench check of every HTTP route, a stored configuration that waits for the next start, the board's limits, silence on USB, test mode, a file deleted, /api/fs listing a file uploaded at its size, a scan of every sector, and a write refused while the cleanup erases (erases the flight log; about 15 s in test mode) |
 | `failed_write_check.py` | An upload past the board's room, refused part-way and let go without a restart: its part file gone, a write of its name refused while the cleanup erases, the cleanup done at five sectors a second or more on USB, its name taken again, and no sensor fault latched by the readings beside the writes and erases (WEB-API-18, WEB-API-21, SNS-PRES-14, USB-10) |
 | `pressure_trace.py` | Every pressure conversion a board makes, judged for the faults a sample rate hides (DD-063) |
+| `import_telemetrum_v1.py` | A TeleMetrum v1.0 (AltOS 0.6) `.eeprom` dump into an AltOS CSV laid out as `test_data/altos/` is, its 16-bit tick unwrapped (`test_data/psas/`) |
+| `import_psas_2005.py` | PSAS LV2's 2005 pressure and IMU spreadsheets into the same layout (`test_data/psas/`) |
+| `import_raven_teensy.py` | A Featherweight Raven `.csv` export or an HMC Teensy logger `.TXT` into a plain table the Flight Data Explorer reads (`test_data/hmc/`) |
 | `noise_baseline.py` | A still board's pressure noise and pad speed noise, from `/api/status` |
 | `pressure_disturbance.py` | Whether a board's own buzzer or flash writes disturb its pressure sensor: every conversion through rest, beeps, rest and config saves (DD-106) |
 | `compensation_range.py` | Both sensors' compensation, integer for integer as the firmware does it, over every ADC code and past the rated ranges (`docs/pressure_collector.md`) |
